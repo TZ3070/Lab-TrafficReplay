@@ -78,7 +78,11 @@ test('refresh resumes cancellation with its revision but a different active task
   saveSnapshot('lab', { replay: { ...cancelling, statusError: 'connection lost' }, history });
   const cached = readSnapshot('lab').replay!;
   assert.equal(cached.statusError, undefined);
-  const resumed = restoreReplay({ replay_id: 'previous', status: 'running', revision: 6 }, {}, cached);
+  assert.equal(cached.revision, 7);
+  const resumed = restoreReplay({
+    replay_id: 'previous', status: 'running', revision: 6, completed_count: 12
+  }, {}, cached);
+  assert.equal(resumed.revision, 7);
   assert.equal(resumed.status, 'cancelling');
   assert.equal(resumed.cancelRequestedAt, 310);
   assert.equal(resumed.completedCount, 8);

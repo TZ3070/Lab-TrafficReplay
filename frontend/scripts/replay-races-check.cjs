@@ -91,8 +91,14 @@ test('polling respects Retry-After across tab changes and resets backoff after r
   await expect(progress).toHaveAttribute('aria-valuenow', '6');
   await expect(error).toHaveCount(0);
 
-  await page.clock.runFor(2000);
+  await page.clock.runFor(1999);
+  assert.equal(polls, 3, 'normal polling waits the full two seconds after recovery');
+  await hide(true);
+  await page.clock.runFor(1001);
+  assert.equal(polls, 3, 'a poll due while the tab is hidden must not send a request');
+  await hide(false);
   await expect(error).toContainText('temporary');
+  assert.equal(polls, 4, 'showing the tab immediately resumes the overdue poll');
   await expect(progress).toHaveAttribute('aria-valuenow', '6');
   await page.clock.runFor(4999);
   assert.equal(polls, 4, 'a success resets the next backoff to five seconds');

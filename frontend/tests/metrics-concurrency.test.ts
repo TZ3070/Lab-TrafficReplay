@@ -18,12 +18,16 @@ function mockMetrics(t: TestContext, fetch: typeof globalThis.fetch) {
 for (const lateStatus of [200, 503]) {
   test(`late HTTP ${lateStatus} cannot replace, evict or extend the final replay sample`, async t => {
     const path = `/api/late-${lateStatus}/query?query=ttft`;
-    let release!: (response: Response) => void;
-    const held = new Promise<Response>(resolve => { release = resolve; });
+    let releaseEarly!: (response: Response) => void;
+    let releaseFinal!: (response: Response) => void;
+    const earlyResponse = new Promise<Response>(resolve => { releaseEarly = resolve; });
+    const finalResponse = new Promise<Response>(resolve => { releaseFinal = resolve; });
     let calls = 0;
     const advance = mockMetrics(t, async () => {
       calls++;
-      return calls === 1 ? held : Response.json({ sample: calls });
+      if (calls === 1) return earlyResponse;
+      if (calls === 2) return finalResponse;
+      return Response.json({ sample: calls });
     });
 
     const early = requestPrometheus(path);
@@ -31,10 +35,12 @@ for (const lateStatus of [200, 503]) {
     const final = requestPrometheus(path, { freshAfter });
     assert.equal(calls, 2, 'settling must bypass the pending pre-deadline query');
     assert.equal(requestPrometheus(path, { freshAfter }), final);
+    advance(2000);
+    releaseFinal(Response.json({ sample: 2 }));
     assert.deepEqual(await final, { sample: 2 });
 
     advance(5000);
-    release(Response.json({ sample: 1 }, { status: lateStatus }));
+    releaseEarly(Response.json({ sample: 1 }, { status: lateStatus }));
     if (lateStatus === 200) assert.deepEqual(await early, { sample: 1 });
     else await assert.rejects(early, { status: 503 });
     advance(24999);
